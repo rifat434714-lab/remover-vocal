@@ -1,0 +1,73 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: vocal_remover_db
+    environment:
+      POSTGRES_USER: vocal_user
+      POSTGRES_PASSWORD: vocal_password_secure_2026
+      POSTGRES_DB: vocal_remover
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    restart: always
+
+  redis:
+    image: redis:7-alpine
+    container_name: vocal_remover_redis
+    ports:
+      - "6379:6379"
+    restart: always
+
+  api:
+    build: .
+    container_name: vocal_remover_api
+    command: uvicorn main:app --host 0.0.0.0 --port 8000
+    volumes:
+      - .:/app
+      - shared_media:/app/media
+    environment:
+      - DATABASE_URL=postgresql://vocal_user:vocal_password_secure_2026@postgres/vocal_remover
+      - REDIS_URL=redis://redis:6379/0
+      - SECRET_KEY=super_secret_jwt_key_ai_vocal_remover_pro_2026
+      - RETENTION_HOURS=24
+    ports:
+      - "8000:8000"
+    depends_on:
+      - postgres
+      - redis
+    restart: always
+
+  celery_worker:
+    build: .
+    container_name: vocal_remover_worker
+    command: celery -A celery_worker.celery_app worker --loglevel=info --concurrency=1
+    volumes:
+      - .:/app
+      - shared_media:/app/media
+    environment:
+      - DATABASE_URL=postgresql://vocal_user:vocal_password_secure_2026@postgres/vocal_remover
+      - REDIS_URL=redis://redis:6379/0
+      - RETENTION_HOURS=24
+    depends_on:
+      - redis
+      - postgres
+    restart: always
+
+  nginx:
+    image: nginx:alpine
+    container_name: vocal_remover_nginx
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+      - shared_media:/app/media:ro
+    depends_on:
+      - api
+    restart: always
+
+volumes:
+  postgres_data:
+  shared_media:
